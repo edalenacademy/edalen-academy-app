@@ -76,6 +76,8 @@ public class MainActivity extends FragmentActivity {
 
     private WebView webView;
     private FrameLayout rootView;
+    /* Logo screen shown at once on launch, faded away when the page is ready (feels instant). */
+    private View splashView;
     private ValueCallback<Uri[]> filePathCallback;
 
     /*
@@ -361,6 +363,7 @@ public class MainActivity extends FragmentActivity {
                 }
                 installThemeSync();
                 applyPendingRestore();
+                handler.postDelayed(MainActivity.this::hideSplash, 300);
 
                 /*
                  * The retry button is hidden on a successful load and shown on a
@@ -397,6 +400,7 @@ public class MainActivity extends FragmentActivity {
                     String failingUrl
             ) {
                 super.onReceivedError(view, errorCode, description, failingUrl);
+                hideSplash();
                 isRefreshing = false;
                 if (pullLayout != null) {
                     pullLayout.finishRefresh();
@@ -588,9 +592,68 @@ public class MainActivity extends FragmentActivity {
         root.addView(refreshButton, refreshParams);
         refreshButton.setVisibility(View.GONE);
 
+        buildSplash(root);
+        applyCacheMode();
+
         if (savedInstanceState == null || webView.restoreState(savedInstanceState) == null) {
             webView.loadUrl(APP_URL);
         }
+    }
+
+    /* Logo on the app's dark colour: appears in the first frame, so the app seems to open instantly. */
+    private void buildSplash(FrameLayout root) {
+        FrameLayout splash = new FrameLayout(this);
+        splash.setBackgroundColor(Color.rgb(5, 11, 24));
+        splash.setClickable(true);
+
+        android.widget.ImageView logo = new android.widget.ImageView(this);
+        logo.setImageResource(R.drawable.edalen_academy_launcher_icon);
+        logo.setAdjustViewBounds(true);
+        splash.addView(logo, new FrameLayout.LayoutParams(
+                dpToPx(120), dpToPx(120), Gravity.CENTER));
+
+        root.addView(splash, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        splashView = splash;
+
+        /* Safety: never keep the logo screen up for more than 8 seconds. */
+        handler.postDelayed(this::hideSplash, 8000);
+    }
+
+    private void hideSplash() {
+        final View v = splashView;
+        if (v == null) return;
+        splashView = null;
+        v.animate().alpha(0f).setDuration(250).withEndAction(() -> {
+            if (v.getParent() instanceof ViewGroup) {
+                ((ViewGroup) v.getParent()).removeView(v);
+            }
+        }).start();
+    }
+
+    private boolean isOnline() {
+        try {
+            android.net.ConnectivityManager cm = (android.net.ConnectivityManager)
+                    getSystemService(Context.CONNECTIVITY_SERVICE);
+            android.net.NetworkInfo ni = cm.getActiveNetworkInfo();
+            return ni != null && ni.isConnected();
+        } catch (Exception e) {
+            return true;
+        }
+    }
+
+    /* Online: normal. Offline: open the saved copy of the page instead of an error. */
+    private void applyCacheMode() {
+        if (webView == null) return;
+        webView.getSettings().setCacheMode(isOnline()
+                ? WebSettings.LOAD_DEFAULT
+                : WebSettings.LOAD_CACHE_ELSE_NETWORK);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        applyCacheMode();
     }
 
     @Override
