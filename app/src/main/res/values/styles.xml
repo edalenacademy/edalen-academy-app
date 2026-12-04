@@ -1,9 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
 
+    <!-- The dark window background stops the white flash while the app starts. -->
     <style name="AppTheme" parent="android:style/Theme.Material.Light.NoActionBar">
         <item name="android:fontFamily">sans</item>
-        <item name="android:colorAccent">#4CAF50</item>
+        <item name="android:colorAccent">@color/edalen_gold</item>
+        <item name="android:windowBackground">@color/edalen_navy_deep</item>
         <item name="android:windowActionModeOverlay">true</item>
     </style>
 
