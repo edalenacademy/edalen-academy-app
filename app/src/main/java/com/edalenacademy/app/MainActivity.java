@@ -75,6 +75,7 @@ public class MainActivity extends FragmentActivity {
             "EdalenAcademyBiometricSessionKeyV4";
 
     private WebView webView;
+    private FrameLayout rootView;
     private ValueCallback<Uri[]> filePathCallback;
 
     /*
@@ -170,6 +171,8 @@ public class MainActivity extends FragmentActivity {
         }
 
         FrameLayout root = new FrameLayout(this);
+        rootView = root;
+        root.setBackgroundColor(Color.rgb(5, 11, 24));
         webView = new WebView(this);
 
         FrameLayout.LayoutParams webParams =
@@ -188,8 +191,10 @@ public class MainActivity extends FragmentActivity {
             int bottom = 0;
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                /* System bars AND the on-screen keyboard, so inputs are never hidden behind it. */
                 android.graphics.Insets bars = insets.getInsets(
                         android.view.WindowInsets.Type.systemBars()
+                                | android.view.WindowInsets.Type.ime()
                 );
                 top = bars.top;
                 bottom = bars.bottom;
@@ -209,7 +214,7 @@ public class MainActivity extends FragmentActivity {
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
         settings.setDatabaseEnabled(true);
-        settings.setAllowFileAccess(true);
+        settings.setAllowFileAccess(false);
         settings.setAllowContentAccess(true);
         settings.setSupportMultipleWindows(false);
         settings.setJavaScriptCanOpenWindowsAutomatically(false);
@@ -286,6 +291,19 @@ public class MainActivity extends FragmentActivity {
                 if (uri == null) return false;
 
                 String host = uri.getHost();
+                String scheme = uri.getScheme();
+
+                /* mailto:, tel:, sms:, market:, whatsapp: and similar links open in the right app. */
+                if (scheme != null
+                        && !"http".equalsIgnoreCase(scheme)
+                        && !"https".equalsIgnoreCase(scheme)
+                        && !"about".equalsIgnoreCase(scheme)
+                        && !"blob".equalsIgnoreCase(scheme)
+                        && !"data".equalsIgnoreCase(scheme)
+                        && !"javascript".equalsIgnoreCase(scheme)) {
+                    openExternal(uri);
+                    return true;
+                }
 
                 /* WhatsApp links must leave WebView. */
                 if (host != null && (
@@ -353,6 +371,22 @@ public class MainActivity extends FragmentActivity {
                 }
 
                 disableBiometricWebUi();
+            }
+
+            /* If the phone kills the page's renderer (low memory), recover instead of closing the app. */
+            @Override
+            @android.annotation.TargetApi(Build.VERSION_CODES.O)
+            public boolean onRenderProcessGone(
+                    WebView view,
+                    android.webkit.RenderProcessGoneDetail detail
+            ) {
+                if (view != webView) return false;
+                handler.post(() -> {
+                    Toast.makeText(MainActivity.this,
+                            "Refreshing the app\u2026", Toast.LENGTH_SHORT).show();
+                    recreate();
+                });
+                return true;
             }
 
             @Override
@@ -476,7 +510,25 @@ public class MainActivity extends FragmentActivity {
                 Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
                 intent.addCategory(Intent.CATEGORY_OPENABLE);
                 intent.setType("*/*");
-                intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, false);
+                try {
+                    ArrayList<String> types = new ArrayList<>();
+                    String[] accept = params.getAcceptTypes();
+                    if (accept != null) {
+                        for (String a : accept) {
+                            if (a == null) continue;
+                            for (String part : a.split(",")) {
+                                String t = part.trim();
+                                if (t.contains("/")) types.add(t);
+                            }
+                        }
+                    }
+                    if (!types.isEmpty()) {
+                        intent.putExtra(Intent.EXTRA_MIME_TYPES, types.toArray(new String[0]));
+                    }
+                } catch (Exception ignored) {
+                }
+                intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE,
+                        params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE);
 
                 try {
                     startActivityForResult(intent, FILE_CHOOSER_REQUEST);
@@ -494,7 +546,7 @@ public class MainActivity extends FragmentActivity {
         progressBar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         progressBar.setMax(100);
         progressBar.setIndeterminate(false);
-        progressBar.setProgressTintList(ColorStateList.valueOf(Color.rgb(25, 45, 75)));
+        progressBar.setProgressTintList(ColorStateList.valueOf(Color.rgb(245, 180, 0)));
         progressBar.setVisibility(View.GONE);
         root.addView(progressBar, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -505,7 +557,7 @@ public class MainActivity extends FragmentActivity {
         refreshButton = new Button(this);
         refreshButton.setText("\u21BB");
         refreshButton.setTextSize(23);
-        refreshButton.setTextColor(Color.WHITE);
+        refreshButton.setTextColor(Color.rgb(11, 37, 69));
         refreshButton.setGravity(Gravity.CENTER);
         refreshButton.setPadding(0, 0, 0, 0);
         refreshButton.setMinWidth(0);
@@ -515,7 +567,7 @@ public class MainActivity extends FragmentActivity {
 
         GradientDrawable refreshBackground = new GradientDrawable();
         refreshBackground.setShape(GradientDrawable.OVAL);
-        refreshBackground.setColor(Color.rgb(25, 45, 75));
+        refreshBackground.setColor(Color.rgb(245, 180, 0));
         refreshButton.setBackground(refreshBackground);
         refreshButton.setOnClickListener(view -> refreshPageSafely());
 
@@ -544,7 +596,10 @@ public class MainActivity extends FragmentActivity {
     @Override
     protected void onSaveInstanceState(Bundle outState) {
         super.onSaveInstanceState(outState);
-        if (webView != null) webView.saveState(outState);
+        try {
+            if (webView != null) webView.saveState(outState);
+        } catch (Exception ignored) {
+        }
     }
 
     private GradientDrawable pill() {
@@ -1193,6 +1248,8 @@ public class MainActivity extends FragmentActivity {
         int nav = dark ? Color.rgb(10, 16, 28) : Color.rgb(246, 243, 236);
         w.setStatusBarColor(bar);
         w.setNavigationBarColor(nav);
+        /* Android 15+ ignores the two colours above and shows what is behind the page instead. */
+        if (rootView != null) rootView.setBackgroundColor(bar);
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             View decor = w.getDecorView();
@@ -1553,8 +1610,8 @@ public class MainActivity extends FragmentActivity {
             if (filePathCallback == null) return;
 
             Uri[] results = null;
-            if (resultCode == RESULT_OK && data != null && data.getData() != null) {
-                results = new Uri[]{data.getData()};
+            if (resultCode == RESULT_OK) {
+                results = WebChromeClient.FileChooserParams.parseResult(resultCode, data);
             }
 
             filePathCallback.onReceiveValue(results);
