@@ -13,12 +13,17 @@ android {
         minSdk 23
         targetSdk 36
         versionCode playVersionCode
-        versionName '1.0'
+        versionName '1.1'
         buildConfigField 'boolean', 'PLAY_BUILD', project.hasProperty('playBuild') ? 'true' : 'false'
     }
 
     buildFeatures {
         buildConfig true
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
     }
 
     signingConfigs {
@@ -42,6 +47,8 @@ android {
 }
 
 dependencies {
-    implementation 'androidx.swiperefreshlayout:swiperefreshlayout:1.1.0'
-    implementation 'androidx.biometric:biometric:1.1.0'
+    // MainActivity extends FragmentActivity and uses the back-press dispatcher.
+    // (The unused biometric and swipe-refresh libraries were removed.)
+    implementation 'androidx.fragment:fragment:1.8.5'
+    implementation 'androidx.activity:activity:1.9.3'
 }
